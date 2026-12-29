@@ -1,0 +1,24 @@
+# Configuration as code: settings (casc/jenkins.yaml) and the jobs defined in it
+configuration-as-code
+job-dsl
+
+# The setup wizard's "suggested plugins"
+ant
+antisamy-markup-formatter
+build-timeout
+cloudbees-folder
+credentials-binding
+dark-theme
+email-ext
+git
+github-branch-source
+gradle
+ldap
+mailer
+matrix-auth
+pipeline-github-lib
+pipeline-graph-view
+ssh-slaves
+timestamper
+workflow-aggregator
+ws-cleanup

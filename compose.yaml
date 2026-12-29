@@ -1,0 +1,74 @@
+# Only nginx is published (port 8080). Everything else is internal.
+#   http://localhost:8080/          -> pingpong (UI, /api/pings, /ping)
+#   http://localhost:8080/jenkins/  -> Jenkins
+services:
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      # Makes the image fill in NGINX_LOCAL_RESOLVERS for the template
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  pingpong:
+    build: ./pingpong
+    restart: unless-stopped
+    init: true
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-dev}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+      PGDATABASE: ${POSTGRES_DB:-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8000/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  jenkins:
+    build: ./jenkins
+    restart: unless-stopped
+    environment:
+      JENKINS_OPTS: --prefix=/jenkins
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin}
+    volumes:
+      - jenkins-data:/var/jenkins_home
+      - ./jenkins/casc:/usr/share/jenkins/casc:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/jenkins/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+      POSTGRES_DB: ${POSTGRES_DB:-dev}
+    volumes:
+      # Since version 18 the volume belongs here, not in /var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  jenkins-data:
+  postgres-data:

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ping pong</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5dad7, #35403b); --muted: light-dark(#57635d, #9aa8a1);
+          --accent: light-dark(#0b6b4a, #5fd0a3); --on-accent: light-dark(#fff, #06281b); --error: light-dark(#a3261b, #ff9d92); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 42rem; padding: 2rem 1rem; font: 1rem/1.5 system-ui, sans-serif;
+         background: light-dark(#fafbfa, #151a18); color: light-dark(#17201c, #e6ece9); }
+  header { display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { margin: 0; font-size: 1.75rem; }
+  h2 { margin: 2rem 0 .5rem; font-size: 1.1rem; }
+  a { color: var(--accent); }
+  form { display: flex; gap: .5rem; margin-top: 1.5rem; }
+  input, button { font: inherit; padding: .6rem .8rem; border-radius: 6px; border: 1px solid var(--line); }
+  input { flex: 1; min-width: 0; background: transparent; color: inherit; }
+  button { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #status { min-height: 1.5rem; margin: .5rem 0 0; color: var(--muted); }
+  #status.error { color: var(--error); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 1rem; justify-content: space-between; padding: .6rem 0; border-top: 1px solid var(--line); }
+  li span { overflow-wrap: anywhere; }
+  time, #empty { color: var(--muted); }
+  time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header><h1>Ping pong</h1><a href="/jenkins/">Jenkins</a></header>
+<form id="form">
+  <input id="message" aria-label="Message" placeholder="Message" maxlength="200" required autocomplete="off">
+  <button>Ping</button>
+</form>
+<p id="status" role="status"></p>
+<h2>Saved pings <span id="total"></span></h2>
+<p id="empty" hidden>No pings yet. Send the first one above.</p>
+<ul id="list"></ul>
+<script>
+  const $ = id => document.getElementById(id);
+
+  function setStatus(text, isError = false) {
+    $("status").textContent = text;
+    $("status").classList.toggle("error", isError);
+  }
+
+  async function api(options) {
+    const res = await fetch("/api/pings", options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+    return data;
+  }
+
+  async function load() {
+    const { total, pings } = await api();
+    $("total").textContent = total > pings.length ? `(latest ${pings.length} of ${total})` : `(${total})`;
+    $("empty").hidden = total > 0;
+    $("list").replaceChildren(...pings.map(p => {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      const time = document.createElement("time");
+      text.textContent = p.message;
+      time.dateTime = p.created_at;
+      time.textContent = new Date(p.created_at).toLocaleString();
+      li.append(text, time);
+      return li;
+    }));
+  }
+
+  $("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.submitter || $("form").querySelector("button");
+    button.disabled = true;
+    try {
+      const start = performance.now();
+      const { reply } = await api({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: $("message").value }),
+      });
+      setStatus(`${reply} in ${Math.round(performance.now() - start)} ms`);
+      $("form").reset();
+      await load();
+    } catch (error) {
+      setStatus(error.message, true);
+    } finally {
+      button.disabled = false;
+      $("message").focus();
+    }
+  });
+
+  load().catch(error => setStatus(error.message, true));
+</script>
+</body>
+</html>

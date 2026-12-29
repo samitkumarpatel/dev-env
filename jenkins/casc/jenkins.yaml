@@ -1,0 +1,37 @@
+# Applied on every start and on reload (Manage Jenkins > Configuration as Code), so
+# changes made in the UI to these settings are reset.
+jenkins:
+  systemMessage: "Local development Jenkins"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+unclassified:
+  location:
+    url: "http://localhost:8080/jenkins/"
+jobs:
+  - script: |
+      pipelineJob('pingpong-check') {
+        description('Example job: checks that the ping-pong app and its database answer.')
+        definition {
+          cps {
+            sandbox(true)
+            script('''
+              pipeline {
+                agent any
+                options { timestamps() }
+                stages {
+                  stage('App')      { steps { sh 'curl -fsS http://pingpong:8000/ping' } }
+                  stage('Database') { steps { sh 'curl -fsS http://pingpong:8000/api/pings' } }
+                }
+              }
+            '''.stripIndent())
+          }
+        }
+      }
